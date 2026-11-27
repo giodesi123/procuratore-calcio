@@ -1,22 +1,1315 @@
 <!doctype html>
 <html lang="it">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta
-      name="description"
-      content="ProAgent - Carriera Procuratore Calcistico: gestisci calciatori, tratta trasferimenti a turni, fai scouting e costruisci il tuo impero nel calciomercato."
-    />
-    <title>ProAgent — Carriera Procuratore Calcistico</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
-      rel="stylesheet"
-    />
-  </head>
-  <body class="bg-[#F6F8FA] text-[#0F172A] antialiased selection:bg-emerald-100 selection:text-emerald-900">
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ProAgent — Carriera Procuratore Calcistico</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, sans-serif; background: #F1F5F9; color: #0F172A; }
+    h1, h2, h3, .font-display { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; }
+    .font-mono-num { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .surface-card { background: #fff; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(15,23,42,.04), 0 6px 16px -6px rgba(15,23,42,.05); }
+    .broadcast-surface { background: linear-gradient(135deg, #0B1220 0%, #132038 100%); border: 1px solid rgba(148,163,184,.18); }
+    input[type='range'].pro-slider { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 999px; background: #E2E8F0; }
+    input[type='range'].pro-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 999px; background: #0F172A; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); cursor: pointer; }
+    @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .animate-pop { animation: pop .2s ease-out; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useCallback } = React;
+    const STORAGE_KEY = 'proagent_singlefile_save_v1';
+
+    // ==================== 1. DATABASE 24 CLUB (3 FASCE) ====================
+    // [id, nome, sigla, naz, fascia, prestigio, expectedOvr, budgetM, colore]
+    const CLUBS = [
+      ['milano-nerazzurra','Milano Nerazzurra','MNZ','ITA',1,91,84,95,'#1D4ED8'],
+      ['piemonte-fc','Piemonte FC','PFC','ITA',1,89,82,85,'#111827'],
+      ['madrid-blancos','Madrid Blancos','MBL','ESP',1,98,87,160,'#1E293B'],
+      ['catalunya-blaugrana','Catalunya Blaugrana','CBL','ESP',1,94,85,115,'#991B1B'],
+      ['london-reds','London Reds','LRD','ENG',1,92,85,135,'#DC2626'],
+      ['manchester-sky','Manchester Sky','MSK','ENG',1,96,87,170,'#0284C7'],
+      ['baviera-rekord','Baviera Rekord','BVR','GER',1,95,86,130,'#B91C1C'],
+      ['parigi-saint-etoile','Parigi Saint-Étoile','PSE','FRA',1,93,85,165,'#1E3A8A'],
+      ['milano-rossonera','Milano Rossonera','MRS','ITA',2,84,79,55,'#B91C1C'],
+      ['partenope-azzurra','Partenope Azzurra','PAZ','ITA',2,83,79,58,'#0284C7'],
+      ['capitale-giallorossa','Capitale Giallorossa','CGR','ITA',2,80,77,42,'#991B1B'],
+      ['atletico-castiglia','Atletico Castiglia','ATC','ESP',2,85,81,65,'#DC2626'],
+      ['merseyside-reds','Merseyside Reds','MRD','ENG',2,87,82,85,'#B91C1C'],
+      ['ruhr-giallonera','Ruhr Giallonera','RGN','GER',2,83,79,52,'#CA8A04'],
+      ['lisbona-aquile','Lisbona Aquile','LAQ','POR',2,79,76,38,'#DC2626'],
+      ['amsterdam-lancieri','Amsterdam Lancieri','AML','NED',2,78,75,35,'#E11D48'],
+      ['bergamo-orobica','Bergamo Orobica','BOR','ITA',3,75,74,28,'#1D4ED8'],
+      ['felsinea-fc','Felsinea FC','FLS','ITA',3,71,71,18,'#991B1B'],
+      ['toscana-viola','Toscana Viola','TVL','ITA',3,72,72,20,'#5B21B6'],
+      ['torino-granata','Torino Granata','TGR','ITA',3,68,69,14,'#7F1D1D'],
+      ['siviglia-nervion','Siviglia Nervión','SNV','ESP',3,70,70,16,'#DC2626'],
+      ['brighton-gulls','Brighton Gulls','BRG','ENG',3,73,72,26,'#2563EB'],
+      ['lione-rodano','Lione Rodano','LRN','FRA',3,71,71,19,'#1D4ED8'],
+      ['como-lariana','Como Lariana','CML','ITA',3,64,66,10,'#0369A1'],
+    ].map(([id,nome,sigla,nazione,fascia,prestigio,expectedOvr,budgetM,colore]) => ({
+      id, nome, sigla, nazione, fascia, prestigio, expectedOvr,
+      budgetTransfer: budgetM * 1_000_000, colore
+    }));
+    const CLUB_MAP = Object.fromEntries(CLUBS.map(c => [c.id, c]));
+    const getClub = id => CLUB_MAP[id] || CLUBS[CLUBS.length - 1];
+
+    // ==================== 2. DATABASE 64 CALCIATORI ====================
+    // [id, nome, naz, eta, ruolo, ovr, pot, valM, stipK, clubId, isClient]
+    const SEED_PLAYERS = [
+      ['p-lamine','Lamine Y.','ESP',18,'ATT',88,96,135,165,'catalunya-blaugrana',false],
+      ['p-erling','Erling H.','NOR',25,'ATT',93,95,165,340,'manchester-sky',false],
+      ['p-kylian','Kylian M.','FRA',26,'ATT',94,95,175,380,'madrid-blancos',false],
+      ['p-jude','Jude B.','ENG',22,'CEN',91,95,145,260,'madrid-blancos',false],
+      ['p-vini','Vinicius J.','BRA',25,'ATT',92,94,155,310,'madrid-blancos',false],
+      ['p-lautaro','Lautaro M.','ARG',27,'ATT',90,91,105,195,'milano-nerazzurra',false],
+      ['p-nicolo','Nicolò B.','ITA',28,'CEN',88,89,82,150,'milano-nerazzurra',false],
+      ['p-bastoni','Alessandro B.','ITA',26,'DIF',88,91,80,140,'milano-nerazzurra',false],
+      ['p-saka','Bukayo S.','ENG',24,'ATT',89,93,125,220,'london-reds',false],
+      ['p-saliba','William S.','FRA',24,'DIF',89,93,95,190,'london-reds',false],
+      ['p-rodri','Rodri H.','ESP',29,'CEN',92,92,110,270,'manchester-sky',false],
+      ['p-foden','Phil F.','ENG',25,'CEN',89,92,115,225,'manchester-sky',false],
+      ['p-musiala','Jamal M.','GER',22,'CEN',89,94,120,185,'baviera-rekord',false],
+      ['p-wirtz','Florian W.','GER',22,'CEN',89,94,122,180,'baviera-rekord',false],
+      ['p-pedri','Pedri G.','ESP',22,'CEN',88,93,100,170,'catalunya-blaugrana',false],
+      ['p-gigio','Gianluigi D.','ITA',26,'POR',90,92,68,210,'parigi-saint-etoile',false],
+      ['p-hakimi','Achraf H.','MAR',26,'DIF',87,89,72,195,'parigi-saint-etoile',false],
+      ['p-courtois','Thibaut C.','BEL',33,'POR',90,90,38,230,'madrid-blancos',false],
+      ['p-yildiz','Kenan Y.','TUR',20,'ATT',81,91,48,62,'piemonte-fc',false],
+      ['p-bremer','Gleison B.','BRA',28,'DIF',86,87,58,120,'piemonte-fc',false],
+      ['p-leao','Rafael L.','POR',26,'ATT',86,89,78,135,'milano-rossonera',false],
+      ['p-maignan','Mike M.','FRA',30,'POR',87,88,42,115,'milano-rossonera',false],
+      ['p-kvara','Khvicha K.','GEO',24,'ATT',86,90,82,145,'parigi-saint-etoile',false],
+      ['p-buong','Alessandro Bu.','ITA',26,'DIF',83,86,45,75,'partenope-azzurra',false],
+      ['p-mctom','Scott McT.','SCO',28,'CEN',82,83,36,85,'partenope-azzurra',false],
+      ['p-dybala','Paulo D.','ARG',31,'ATT',85,85,24,130,'capitale-giallorossa',false],
+      ['p-kone','Manu K.','FRA',24,'CEN',80,86,32,64,'capitale-giallorossa',false],
+      ['p-alvarez','Julián A.','ARG',25,'ATT',86,90,84,160,'atletico-castiglia',false],
+      ['p-barrios','Pablo B.','ESP',22,'CEN',79,87,34,55,'atletico-castiglia',false],
+      ['p-macall','Alexis Mac.','ARG',26,'CEN',86,88,75,165,'merseyside-reds',false],
+      ['p-graven','Ryan G.','NED',23,'CEN',83,89,56,118,'merseyside-reds',false],
+      ['p-adeyemi','Karim A.','GER',23,'ATT',81,88,42,84,'ruhr-giallonera',false],
+      ['p-schlott','Nico Sch.','GER',25,'DIF',84,88,46,96,'ruhr-giallonera',false],
+      ['p-antonio','António S.','POR',21,'DIF',80,89,44,45,'lisbona-aquile',false],
+      ['p-hato','Jorrel H.','NED',19,'DIF',77,89,28,26,'amsterdam-lancieri',false],
+      ['p-cubarsi','Pau C.','ESP',18,'DIF',81,92,55,52,'catalunya-blaugrana',false],
+      ['p-zaire','Warren Z.','FRA',19,'CEN',81,91,58,75,'parigi-saint-etoile',false],
+      ['p-calaf','Riccardo C.','ITA',23,'DIF',82,88,48,95,'london-reds',false],
+      ['p-scalv','Giorgio S.','ITA',21,'DIF',79,88,34,38,'bergamo-orobica',false],
+      ['p-retegui','Mateo R.','ITA',26,'ATT',80,84,35,48,'bergamo-orobica',false],
+      ['p-carnes','Marco Ca.','ITA',25,'POR',79,85,22,30,'bergamo-orobica',false],
+      ['p-castro','Santiago C.','ARG',20,'ATT',75,86,18.5,22,'felsinea-fc',false],
+      ['p-fabbian','Giovanni F.','ITA',22,'CEN',74,82,13.5,19,'felsinea-fc',false],
+      ['p-comuzzo','Pietro C.','ITA',20,'DIF',74,85,15,16,'toscana-viola',false],
+      ['p-kean','Moise K.','ITA',25,'ATT',79,84,26,42,'toscana-viola',false],
+      ['p-ricci','Samuele R.','ITA',24,'CEN',79,86,28,34,'torino-granata',false],
+      ['p-baleba','Carlos Ba.','CMR',21,'CEN',78,88,32,44,'brighton-gulls',false],
+      ['p-ferg','Evan F.','IRL',20,'ATT',75,86,24,36,'brighton-gulls',false],
+      ['p-cherki','Rayan C.','FRA',22,'CEN',78,87,26,42,'lione-rodano',false],
+      ['p-nicopaz','Nico P.','ARG',20,'CEN',76,88,21,24,'como-lariana',false],
+      // Starter Clients (2 già in scuderia!)
+      ['p-marco-r','Marco R.','ITA',20,'ATT',70,83,3.2,8.5,'como-lariana',true],
+      ['p-davide-f','Davide F.','ITA',22,'CEN',71,80,4.1,10.5,'torino-granata',true],
+      // Giovani & Serie Minori accessibili subito
+      ['p-luca-b','Luca B.','ITA',19,'DIF',66,81,1.8,4.5,'como-lariana',false],
+      ['p-mattia-v','Mattia V.','ITA',21,'POR',67,79,1.5,4.2,'torino-granata',false],
+      ['p-tommaso-b','Tommaso B.','ITA',22,'ATT',71,82,5.2,12,'toscana-viola',false],
+      ['p-simone-p','Simone P.','ITA',18,'CEN',64,84,1.6,3.5,'felsinea-fc',false],
+      ['p-lorenzo-p','Lorenzo P.','ITA',19,'ATT',65,82,1.9,3.8,'como-lariana',false],
+      ['p-filippo-t','Filippo T.','ITA',21,'DIF',68,79,2.6,6.2,'felsinea-fc',false],
+      ['p-diego-c','Diego C.','ESP',20,'CEN',68,80,2.8,6.5,'siviglia-nervion',false],
+      ['p-hugo-e','Hugo E.','FRA',21,'ATT',72,83,6.8,14,'lione-rodano',false],
+      ['p-lukas-k','Lukas K.','GER',19,'POR',63,78,0.95,2.8,'ruhr-giallonera',false],
+      ['p-noah-v','Noah V.','NED',20,'DIF',67,81,2.2,5.4,'amsterdam-lancieri',false],
+      ['p-tiago-s','Tiago S.','POR',21,'CEN',69,82,3.6,7.2,'lisbona-aquile',false],
+      ['p-iker-m','Iker M.','ESP',18,'ATT',62,83,1.2,2.6,'siviglia-nervion',false],
+      ['p-kofi-m','Kofi M.','GHA',20,'ATT',68,80,2.9,6.8,'brighton-gulls',false],
+      ['p-francesco-c','Francesco Ca.','ITA',17,'ATT',66,90,4.5,5,'milano-rossonera',false],
+    ];
+
+    // ==================== 3. CONFIG AGENZIA, GRADI & MISSIONI ====================
+    const SLOT_TIERS = [
+      { livello: 0, max: 3, costo: 0, extra: 0, titolo: 'Studio Indipendente' },
+      { livello: 1, max: 5, costo: 35_000, extra: 1_200, titolo: 'Agenzia Boutique' },
+      { livello: 2, max: 7, costo: 110_000, extra: 2_800, titolo: 'Agenzia Nazionale' },
+      { livello: 3, max: 10, costo: 320_000, extra: 5_500, titolo: 'Gruppo Europeo' },
+      { livello: 4, max: 12, costo: 750_000, extra: 9_000, titolo: 'Holding Internazionale' },
+      { livello: 5, max: 15, costo: 1_500_000, extra: 14_000, titolo: 'Super-Agenzia Globale' },
+    ];
+
+    const UPGRADES = [
+      { id:'ufficio_lusso', nome:'Ufficio di Lusso', costi:[45000,180000,650000], extra:[1000,3000,7500],
+        effetti:['+0.4★ Reputazione e +8% firma scouting','+0.5★ Reputazione e +16% firma scouting','+0.6★ Reputazione e +25% firma scouting'] },
+      { id:'contatti_esteri', nome:'Reti di Contatti Esteri', costi:[60000,240000,820000], extra:[1500,4200,9500],
+        effetti:['+25% offerte e accesso club Fascia 2','+50% offerte da Top Club Europei','+80% offerte e priorità Top Club'] },
+      { id:'staff_legale', nome:'Staff Legale & Contratti', costi:[50000,210000,720000], extra:[1200,3500,8000],
+        effetti:['Commissione fino al 14%','Commissione fino al 17% e +1 pazienza club','Commissione fino al 20% e massima tolleranza'] },
+      { id:'team_scouting', nome:'Scouting & Analytics', costi:[40000,165000,520000], extra:[900,2500,5800],
+        effetti:['+2 nuovi talenti ogni finestra','-15% bonus firma e +4 talenti','-30% bonus firma e +6 wonderkid'] },
+      { id:'ufficio_pr', nome:'Ufficio Stampa & PR', costi:[55000,260000], extra:[1100,3800],
+        effetti:['-35% calo morale panchina e +20% rep trasferimenti','-60% calo morale panchina e +45% rep trasferimenti'] },
+    ];
+
+    const RANKS = [
+      { titolo:'Agente Esordiente', min:1.0, next:1.7 },
+      { titolo:'Procuratore Emergente', min:1.7, next:2.5 },
+      { titolo:'Agente di Serie A', min:2.5, next:3.4 },
+      { titolo:'Super-Agente Europeo', min:3.4, next:4.4 },
+      { titolo:'Re del Calciomercato', min:4.4, next:null },
+    ];
+
+    const MISSIONS = [
+      { id:'m1', titolo:'Il Primo "Here We Go!"', desc:'Chiudi il tuo primo trasferimento.', cash:15000, rep:0.15, ok:s=>s.agency.trasferimenti>=1 },
+      { id:'m2', titolo:'Occhio da Talent Scout', desc:'Ingaggia un nuovo assistito nello Scouting.', cash:12000, rep:0.12, ok:s=>s.stats.signed>=1 },
+      { id:'m3', titolo:'Sede di Rappresentanza', desc:'Acquista il primo potenziamento o espansione slot.', cash:20000, rep:0.12, ok:s=>s.agency.slotLivello>=1 || Object.values(s.agency.upgrades).some(v=>v>=1) },
+      { id:'m4', titolo:'Affare da €5 Milioni', desc:'Chiudi un trasferimento da almeno €5M.', cash:40000, rep:0.20, ok:s=>s.stats.maxFee>=5_000_000 },
+      { id:'m5', titolo:'Bomber in Scuderia', desc:'Porta un assistito a 5 gol in stagione.', cash:30000, rep:0.18, ok:s=>s.players.some(p=>p.isClient && p.gol>=5) },
+      { id:'m6', titolo:'Ingresso nell’Élite', desc:'Trasferisci un assistito in un Top Club (Fascia 1).', cash:85000, rep:0.35, ok:s=>s.stats.topClub },
+    ];
+
+    // ==================== 4. UTILITY ====================
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const uid = p => `${p}-${Date.now()}-${Math.floor(Math.random()*99999)}`;
+    const fmtEur = n => {
+      const a = Math.abs(n), s = n < 0 ? '-' : '';
+      if (a >= 1_000_000) return `${s}€${(a/1_000_000).toFixed(a>=10_000_000?1:2).replace('.',',')}M`;
+      return `${s}€${Math.round(a).toLocaleString('it-IT')}`;
+    };
+    const fmtWage = w => w >= 1000 ? `€${(w/1000).toFixed(w%1000===0?0:1).replace('.',',')}k/s` : `€${w}/s`;
+    const isWindowOpen = w => (w >= 1 && w <= 4) || (w >= 22 && w <= 25);
+    const isDeadlineDay = w => w === 4 || w === 25;
+    const getMaxComm = lvl => [12, 14, 17, 20][Math.min(lvl, 3)];
+    const getMaxSlots = a => SLOT_TIERS[a.slotLivello]?.max || 3;
+    const getRank = rep => [...RANKS].reverse().find(r => rep >= r.min) || RANKS[0];
+    const getWeeklyExpenses = a => {
+      let tot = 1500 + (SLOT_TIERS[a.slotLivello]?.extra || 0);
+      UPGRADES.forEach(u => { const l = a.upgrades[u.id] || 0; if (l > 0) tot += u.extra[l-1]; });
+      return tot;
+    };
+    const calcComm = (fee, wage, perc) => Math.round(fee * (perc/100)) + Math.round(wage * 52 * 0.05);
+    const roleBadge = r => ({
+      POR: 'bg-amber-50 text-amber-700 border-amber-200',
+      DIF: 'bg-sky-50 text-sky-700 border-sky-200',
+      CEN: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      ATT: 'bg-rose-50 text-rose-700 border-rose-200',
+    }[r]);
+
+    function genTalent(scoutLvl) {
+      const nomi = ['Gabriele','Matteo','Enzo','Lucas','Thiago','Leo','Kilian','Rafael','Samuele','Vittorio','Niccolò','Enea'];
+      const iniz = ['A.','B.','C.','D.','F.','G.','M.','P.','R.','S.','V.'];
+      const ruoli = ['POR','DIF','DIF','CEN','CEN','ATT','ATT'];
+      const ovr = Math.min(74, 61 + Math.floor(Math.random()*8) + scoutLvl);
+      const pot = Math.min(95, ovr + 12 + Math.floor(Math.random()*10) + scoutLvl*2);
+      const pool = CLUBS.filter(c => c.fascia === 3);
+      const club = pool[Math.floor(Math.random()*pool.length)];
+      const val = Math.round((700_000 + (ovr-60)*220_000 + (pot-75)*160_000)/50_000)*50_000;
+      return {
+        id: uid('gen'), nome: `${nomi[Math.floor(Math.random()*nomi.length)]} ${iniz[Math.floor(Math.random()*iniz.length)]}`,
+        naz: 'ITA', eta: 17 + Math.floor(Math.random()*3), ruolo: ruoli[Math.floor(Math.random()*ruoli.length)],
+        overall: ovr, potenziale: pot, valoreMercato: val, valoreIniziale: val,
+        stipendioSettimanale: Math.round((2200 + (ovr-60)*400)/100)*100, clubAttuale: club.id,
+        morale: 80, gol:0, assist:0, presenze:0, mediaVoto:0, sommaVoti:0,
+        isClient: false, scadenza: 0, commPerc: 10, infortunio: 0, chiedeCessione: false,
+        proposto: false, panchina: 0, ultimoColloquio: -10, ultimePartite: []
+      };
+    }
+
+    function createOffer(player, club, week, staffLvl, deadline=false) {
+      const open = isWindowOpen(week);
+      const tierMul = club.fascia === 1 ? 1.08 : club.fascia === 2 ? 1.0 : 0.95;
+      const fee = Math.max(400_000, Math.round(Math.min(player.valoreMercato * tierMul * (0.9 + Math.random()*0.2) * (deadline?1.08:1), club.budgetTransfer*0.9)/50_000)*50_000);
+      const maxFee = Math.round(Math.min(fee * (1.2 + Math.random()*0.15 + staffLvl*0.04), club.budgetTransfer)/50_000)*50_000;
+      const wage = Math.max(player.stipendioSettimanale + 500, Math.round((player.stipendioSettimanale * (club.fascia===1?1.4:1.2))/500)*500);
+      const maxWage = Math.round((wage * (1.22 + staffLvl*0.03))/500)*500;
+      const paz = staffLvl >= 2 ? 4 : 3;
+      return {
+        id: uid('off'), playerId: player.id, fromClubId: player.clubAttuale, toClubId: club.id,
+        tipo: open ? 'immediato' : 'pre-accordo', isDeadlineDay: deadline,
+        cartellinoIniziale: fee, cartellino: fee, maxFee,
+        stipendioIniziale: wage, stipendio: wage, maxWage,
+        commPerc: player.commPerc || 10, pazMax: paz, paz: paz, stato: 'aperta',
+        scadenza: deadline ? 1 : 3, turno: 1,
+        log: [{ autore:'club', testo: deadline
+          ? `OFFERTA LAMPO DEADLINE DAY! ${club.nome} vuole ${player.nome} subito: ${fmtEur(fee)} + ${fmtWage(wage)}!`
+          : `Buongiorno da ${club.nome}. Mettiamo sul tavolo ${fmtEur(fee)} e ${fmtWage(wage)} per ${player.nome}.` }]
+      };
+    }
+
+    function calcSignOdds(p, agency, bonus) {
+      const score = p.overall*0.72 + p.potenziale*0.28;
+      const req = score>=89?4.5 : score>=84?3.8 : score>=79?3.0 : score>=74?2.2 : score>=70?1.4 : 1.0;
+      const diff = agency.reputazione - req;
+      let prob = 58 + diff*24 + (agency.upgrades.ufficio_lusso||0)*8 + (p.eta<=20?6:0);
+      const recBonus = Math.max(2500, p.valoreMercato*0.004) * (1 - (agency.upgrades.team_scouting||0)*0.12);
+      prob += Math.min(34, (bonus / recBonus) * 22);
+      if (diff < -1.8) prob = Math.min(prob, 14);
+      return { prob: Math.round(clamp(prob, 5, 96)), req, recBonus: Math.round(recBonus/500)*500 };
+    }
+
+    function createInitialState() {
+      const players = SEED_PLAYERS.map(([id,nome,naz,eta,ruolo,overall,potenziale,valM,stipK,clubAttuale,isClient]) => ({
+        id, nome, naz, eta, ruolo, overall, potenziale,
+        valoreMercato: valM*1_000_000, valoreIniziale: valM*1_000_000,
+        stipendioSettimanale: stipK*1000, clubAttuale,
+        morale: isClient ? 76 : 75, gol:0, assist:0, presenze:0, mediaVoto:0, sommaVoti:0,
+        isClient, scadenza: isClient ? 38 : 0, commPerc: 10, infortunio: 0,
+        chiedeCessione: false, proposto: false, panchina: 0, ultimoColloquio: -10, ultimePartite: []
+      }));
+      const marco = players.find(p => p.id === 'p-marco-r');
+      return {
+        stagione: 1, settimana: 1,
+        agency: {
+          nome: 'ProAgent Management', budget: 25_000, reputazione: 1.0, slotLivello: 0,
+          upgrades: { ufficio_lusso:0, contatti_esteri:0, staff_legale:0, team_scouting:0, ufficio_pr:0 },
+          entrate: 0, spese: 0, trasferimenti: 0,
+          transazioni: [{ id: uid('tx'), st:1, s:1, desc:'Capitale iniziale agenzia', imp: 25_000 }]
+        },
+        players,
+        offers: marco ? [createOffer(marco, getClub('felsinea-fc'), 1, 0)] : [],
+        news: [
+          { id: uid('n'), st:1, s:1, cat:'agency', badge:'INIZIO CARRIERA', titolo:'ProAgent apre le porte!', testo:'Budget €25.000, 2 assistiti (Marco R. e Davide F.) e finestra estiva aperta.' },
+          { id: uid('n'), st:1, s:1, cat:'transfer', badge:'OFFERTA UFFICIALE', titolo:'Felsinea FC bussa per Marco R.', testo:'Prima offerta ufficiale già sul tavolo nella scheda Trattative!' },
+        ],
+        lastMatches: [],
+        pendingEvent: marco ? {
+          id: uid('evt'), tipo:'leak', mittente:'Fabrizio M. · Insider Mercato', ruolo:'Messaggio Diretto',
+          titolo:'Prima chiamata di calciomercato!', playerId: marco.id,
+          messaggio:'Benvenuto nel giro! Ho saputo dell’offerta del Felsinea FC per Marco R. Vuoi che lanci la voce di un’asta europea per alzarne subito il prezzo?',
+          scelte: [
+            { id:'hype', label:'Sì, scatena l’asta!', hint:'+8% valore Marco R. e attira altri club', tone:'emerald' },
+            { id:'dipl', label:'Stai cauto ("Solo progetti top")', hint:'+0.08★ reputazione · +5 morale', tone:'slate' },
+            { id:'deny', label:'Smentisci ("Pensa al campo")', hint:'+8 morale per Marco R.', tone:'amber' },
+          ]
+        } : null,
+        claimedMissions: [],
+        stats: { signed:0, maxFee:0, topClub:false }
+      };
+    }
+
+    function genWeeklyEvent(state, freeSlots) {
+      const clients = state.players.filter(p => p.isClient);
+      if (!clients.length) return null;
+      const unhappy = clients.find(c => c.morale < 55 || c.panchina >= 2);
+      if (unhappy && Math.random() < 0.7) {
+        return {
+          id: uid('evt'), tipo:'unhappy', mittente: unhappy.nome, ruolo:`Assistito · ${getClub(unhappy.clubAttuale).nome}`,
+          titolo:'Messaggio urgente dal tuo assistito', playerId: unhappy.id,
+          messaggio:`Boss, qui al ${getClub(unhappy.clubAttuale).nome} gioco poco e perdo fiducia. Cosa facciamo?`,
+          scelte: [
+            { id:'promote', label:'Prometti cessione e proponilo', hint:'+14 morale · Attiva mercato', tone:'emerald' },
+            { id:'dinner', label:'Cena & consulenza (€4.000)', hint:'+20 morale garantito', tone:'amber', cost:4000 },
+            { id:'push', label:'Spronalo a lottare in campo', hint:'+10 o -6 morale', tone:'slate' },
+          ]
+        };
+      }
+      const p = clients[Math.floor(Math.random()*clients.length)];
+      const roll = Math.random();
+      if (roll < 0.45) {
+        const cash = Math.round((8000 + Math.max(0, p.overall-65)*1500)/500)*500;
+        return {
+          id: uid('evt'), tipo:'sponsor', mittente:'VoltSport Brand', ruolo:'Proposta Sponsorizzazione',
+          titolo:`Campagna social per ${p.nome}`, playerId: p.id, cash,
+          messaggio:`Vogliamo ${p.nome} come testimonial questo mese: ti riconosciamo subito ${fmtEur(cash)} di commissione!`,
+          scelte: [
+            { id:'full', label:`Firma subito (+${fmtEur(cash)})`, hint:'Incassi subito cash · -4 morale', tone:'emerald' },
+            { id:'light', label:`Formula leggera (+${fmtEur(Math.round(cash*0.55))})`, hint:'Cash +4 morale +0.05★', tone:'amber' },
+            { id:'no', label:'Rifiuta: priorità al campo', hint:'+8 morale · +0.04★', tone:'slate' },
+          ]
+        };
+      }
+      if (roll < 0.75 || freeSlots <= 0 || state.agency.budget < 8000) {
+        return {
+          id: uid('evt'), tipo:'leak', mittente:'Gianluca D. · Insider', ruolo:'Stampa Calciomercato',
+          titolo:`Indiscrezione su ${p.nome}`, playerId: p.id,
+          messaggio:`Confermi che diversi club europei stanno preparando l’assalto a ${p.nome}?`,
+          scelte: [
+            { id:'hype', label:'Conferma ("Asta aperta!")', hint:'+8% valore e visibilità mercato', tone:'emerald' },
+            { id:'dipl', label:'Risposta elegante', hint:'+0.08★ reputazione · +5 morale', tone:'slate' },
+            { id:'deny', label:'Smentisci tutto', hint:'+8 morale', tone:'amber' },
+          ]
+        };
+      }
+      const kid = genTalent((state.agency.upgrades.team_scouting||0)+1);
+      kid.eta = 17; kid.potenziale = Math.max(86, kid.potenziale);
+      return {
+        id: uid('evt'), tipo:'wonderkid', mittente:'Marco L. · Osservatore', ruolo:'Soffiata Esclusiva',
+        titolo:`Wonderkid 17enne: ${kid.nome} (POT ${kid.potenziale})`, kid,
+        messaggio:`Ho scoperto ${kid.nome} (${kid.ruolo} ${kid.overall}→${kid.potenziale}) al ${getClub(kid.clubAttuale).nome}. Con €8.000 firma oggi con te!`,
+        scelte: [
+          { id:'sign', label:'Bloccalo subito (€8.000 · 2 anni)', hint:'Nuovo assistito immediato', tone:'emerald', cost:8000 },
+          { id:'pass', label:'Lascia stare', hint:'Va nello Scouting pubblico', tone:'slate' },
+        ]
+      };
+    }
+
+    // ==================== 5. MAIN APP COMPONENT ====================
+    function App() {
+      const [state, setState] = useState(() => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) { const p = JSON.parse(raw); if (p && p.agency && p.players) return p; }
+        } catch {}
+        return createInitialState();
+      });
+      const [tab, setTab] = useState('dashboard');
+      const [dashSub, setDashSub] = useState('missions');
+      const [agencySub, setAgencySub] = useState('upgrades');
+      const [scoutPreset, setScoutPreset] = useState('recommended');
+      const [scoutSearch, setScoutSearch] = useState('');
+      const [scoutRole, setScoutRole] = useState('ALL');
+      const [toast, setToast] = useState(null);
+
+      // Modals
+      const [recap, setRecap] = useState(null);
+      const [showEvent, setShowEvent] = useState(false);
+      const [celebration, setCelebration] = useState(null);
+      const [signModal, setSignModal] = useState(null);
+      const [signBonus, setSignBonus] = useState(0);
+      const [activeOfferId, setActiveOfferId] = useState(null);
+      const [counterMode, setCounterMode] = useState(false);
+      const [cFee, setCFee] = useState(0);
+      const [cWage, setCWage] = useState(0);
+      const [cComm, setCComm] = useState(10);
+      const [manageClientId, setManageClientId] = useState(null);
+      const [nameInput, setNameInput] = useState(state.agency.nome);
+
+      useEffect(() => {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      }, [state]);
+
+      const notify = useCallback((titolo, testo, tone='success') => {
+        setToast({ titolo, testo, tone });
+        setTimeout(() => setToast(t => (t && t.titolo === titolo ? null : t)), 3800);
+      }, []);
+
+      // ---- AVANZA SETTIMANA ----
+      const handleAdvanceWeek = () => {
+        let nextWeek = state.settimana + 1, nextSeason = state.stagione, newSeason = false;
+        if (nextWeek > 52) { nextWeek = 1; nextSeason += 1; newSeason = true; }
+        const openNow = isWindowOpen(nextWeek), deadline = isDeadlineDay(nextWeek);
+        const exp = getWeeklyExpenses(state.agency);
+        const prLvl = state.agency.upgrades.ufficio_pr || 0;
+        const weekMatches = [], newNews = [], fired = [];
+
+        let updatedPlayers = state.players.map(orig => {
+          const p = { ...orig, ultimePartite: [...(orig.ultimePartite||[])] };
+          if (newSeason) {
+            p.eta += 1; p.gol = 0; p.assist = 0; p.presenze = 0; p.mediaVoto = 0; p.sommaVoti = 0; p.ultimePartite = [];
+            if (p.eta <= 23 && p.overall < p.potenziale) p.overall = Math.min(p.potenziale, p.overall + 1);
+            else if (p.eta >= 32) p.overall = Math.max(60, p.overall - 1);
+          }
+          if (openNow && p.preClubId) {
+            p.clubAttuale = p.preClubId; if (p.preWage) p.stipendioSettimanale = p.preWage;
+            delete p.preClubId; delete p.preWage; p.morale = clamp(p.morale + 14, 0, 100); p.panchina = 0;
+          }
+          const club = getClub(p.clubAttuale);
+          const opp = CLUBS.filter(c => c.id !== club.id && Math.abs(c.fascia - club.fascia) <= 1)[Math.floor(Math.random()*8)] || CLUBS[0];
+          const oldVal = p.valoreMercato;
+
+          if (p.infortunio > 0) {
+            p.infortunio -= 1;
+            if (p.isClient) weekMatches.push({ id:uid('wm'), nome:p.nome, ruolo:p.ruolo, club:club.nome, ris:'—', giocato:false, inf:true, gol:0, assist:0, voto:0, dVal:0 });
+          } else if (Math.random() < 0.015) {
+            p.infortunio = 1 + Math.floor(Math.random()*2); p.morale = clamp(p.morale - 4, 0, 100);
+            if (p.isClient) weekMatches.push({ id:uid('wm'), nome:p.nome, ruolo:p.ruolo, club:club.nome, ris:'—', giocato:false, inf:true, gol:0, assist:0, voto:0, dVal:0 });
+          } else {
+            const ovrGap = p.overall - club.expectedOvr;
+            const played = Math.random() < clamp(0.88 + ovrGap*0.055, 0.22, 0.97);
+            let cg = Math.max(0, Math.round(1.2 + Math.random()*2 - 0.6));
+            const og = Math.max(0, Math.round(1.1 + Math.random()*2 - 0.6));
+            if (played) {
+              p.presenze += 1; p.panchina = 0;
+              const sf = (p.overall - 55)/40;
+              let g = 0, a = 0;
+              if (p.ruolo==='ATT') { if (Math.random()<0.25+sf*0.35) g++; if (g && Math.random()<0.16+sf*0.14) g++; if (Math.random()<0.12+sf*0.18) a++; }
+              else if (p.ruolo==='CEN') { if (Math.random()<0.1+sf*0.18) g++; if (Math.random()<0.2+sf*0.28) a++; }
+              else if (p.ruolo==='DIF') { if (Math.random()<0.05+sf*0.07) g++; if (Math.random()<0.07+sf*0.12) a++; }
+              if (g > cg) cg = g; if (a > cg) cg = a;
+              let voto = 6.1 + (sf-0.4)*0.7 + (Math.random()*1.4 - 0.6) + g*0.85 + a*0.55 + (p.ruolo==='POR'&&og===0?0.9:0) + (cg>og?0.25:cg<og?-0.2:0);
+              voto = Math.round(clamp(voto, 5.0, 9.5)*10)/10;
+              p.gol += g; p.assist += a; p.sommaVoti += voto; p.mediaVoto = Math.round((p.sommaVoti/p.presenze)*100)/100;
+              const ageF = p.eta<=22?1.45:p.eta<=26?1.0:p.eta<=29?0.4:-0.5;
+              const pct = voto>=7.5 ? (0.02+(voto-7.5)*0.015)*Math.max(0.3,ageF) : voto>=6.6 ? 0.006*ageF : voto<5.9 ? -0.012 : 0;
+              p.valoreMercato = Math.max(350_000, Math.round((p.valoreMercato*(1+pct))/50_000)*50_000);
+              if (p.eta<=23 && p.overall<p.potenziale && voto>=8.0 && Math.random()<0.18) p.overall += 1;
+              p.morale = clamp(p.morale + (voto>=7.5?3:voto>=6.8?1:voto<5.8?-2:0) - (p.chiedeCessione?2:0), 0, 100);
+              p.ultimePartite.unshift({ s:nextWeek, opp:opp.nome, ris:`${cg}-${og}`, g, a, voto, played:true });
+              if (p.ultimePartite.length > 6) p.ultimePartite.pop();
+              if (p.isClient) weekMatches.push({ id:uid('wm'), nome:p.nome, ruolo:p.ruolo, club:club.nome, opp:opp.nome, ris:`${cg}-${og}`, giocato:true, inf:false, gol:g, assist:a, voto, dVal: p.valoreMercato - oldVal });
+            } else {
+              p.panchina += 1;
+              const drop = Math.max(2, Math.round((ovrGap<-3?7:4)*(prLvl===2?0.4:prLvl===1?0.65:1)));
+              p.morale = clamp(p.morale - drop, 0, 100);
+              if (p.panchina >= 3) p.chiedeCessione = true;
+              if (p.isClient) weekMatches.push({ id:uid('wm'), nome:p.nome, ruolo:p.ruolo, club:club.nome, opp:opp.nome, ris:`${cg}-${og}`, giocato:false, inf:false, gol:0, assist:0, voto:0, dVal:0 });
+            }
+          }
+
+          if (p.isClient) {
+            p.scadenza = Math.max(0, p.scadenza - 1);
+            if (p.morale < 20) {
+              p.isClient = false; p.scadenza = 0; p.proposto = false; fired.push(p.nome);
+              newNews.push({ id:uid('n'), st:nextSeason, s:nextWeek, cat:'agency', badge:'ROTTURA', titolo:`${p.nome} ti ha licenziato!`, testo:'Morale crollato sotto il 20%.' });
+            } else if (p.scadenza === 0) {
+              p.isClient = false; p.proposto = false;
+              newNews.push({ id:uid('n'), st:nextSeason, s:nextWeek, cat:'agency', badge:'SCADENZA', titolo:`Mandato scaduto con ${p.nome}`, testo:'Non rinnovato in tempo.' });
+            }
+          }
+          return p;
+        });
+
+        if (newSeason && updatedPlayers.length < 95) {
+          for (let i=0; i < 2 + (state.agency.upgrades.team_scouting||0)*2; i++) updatedPlayers.push(genTalent(state.agency.upgrades.team_scouting||0));
+        }
+
+        // Offerte
+        const clientIds = new Set(updatedPlayers.filter(p=>p.isClient).map(p=>p.id));
+        const offers = state.offers.map(o => ({...o, scadenza: o.scadenza - 1})).filter(o => o.stato==='aperta' && o.scadenza > 0 && clientIds.has(o.playerId));
+        let newOffersCount = 0;
+        const contatti = state.agency.upgrades.contatti_esteri || 0;
+        const staffLegale = state.agency.upgrades.staff_legale || 0;
+        updatedPlayers.filter(p => p.isClient && !p.preClubId).forEach(cl => {
+          if (offers.filter(o=>o.playerId===cl.id).length >= 2) return;
+          const chance = (deadline?0.65:openNow?0.38:0.12) + (cl.proposto?0.3:0) + contatti*0.08;
+          if (Math.random() < clamp(chance, 0.08, 0.9)) {
+            const cands = CLUBS.filter(c => c.id !== cl.clubAttuale && c.budgetTransfer >= cl.valoreMercato*0.85 && (c.fascia===1 ? cl.overall>=78-contatti*2 : c.fascia===2 ? cl.overall>=71-contatti*2 : cl.overall<=78));
+            if (cands.length) {
+              const buyer = cands[Math.floor(Math.random()*cands.length)];
+              if (!offers.some(o=>o.playerId===cl.id && o.toClubId===buyer.id)) {
+                const off = createOffer(cl, buyer, nextWeek, staffLegale, deadline);
+                offers.unshift(off); newOffersCount++;
+                newNews.push({ id:uid('n'), st:nextSeason, s:nextWeek, cat:'transfer', badge: deadline?'DEADLINE DAY':'OFFERTA', titolo:`${buyer.nome} vuole ${cl.nome}!`, testo:`Offerta da ${fmtEur(off.cartellino)} e ${fmtWage(off.stipendio)}.` });
+              }
+            }
+          }
+        });
+
+        // AI Here We Go news
+        if (openNow && Math.random() < 0.6) {
+          const nc = updatedPlayers.filter(p => !p.isClient && p.overall >= 76);
+          if (nc.length) {
+            const tp = nc[Math.floor(Math.random()*nc.length)];
+            const buyers = CLUBS.filter(c => c.id !== tp.clubAttuale && c.budgetTransfer >= tp.valoreMercato);
+            if (buyers.length) {
+              const b = buyers[Math.floor(Math.random()*buyers.length)];
+              tp.clubAttuale = b.id;
+              newNews.push({ id:uid('n'), st:nextSeason, s:nextWeek, cat:'transfer', badge:'HERE WE GO!', titolo:`${tp.nome} a ${b.nome} per ${fmtEur(tp.valoreMercato)}!`, testo:'Accordo chiuso, visite mediche fissate.' });
+            }
+          }
+        }
+
+        const nextAgency = {
+          ...state.agency,
+          budget: state.agency.budget - exp,
+          spese: state.agency.spese + exp,
+          reputazione: Math.round(clamp(state.agency.reputazione - fired.length*0.15, 1, 5)*100)/100,
+          transazioni: [{ id:uid('tx'), st:nextSeason, s:nextWeek, desc:'Spese fisse settimanali', imp:-exp }, ...state.agency.transazioni].slice(0, 50)
+        };
+
+        const draft = {
+          ...state, stagione: nextSeason, settimana: nextWeek, agency: nextAgency,
+          players: updatedPlayers, offers, news: [...newNews, ...state.news].slice(0, 60), lastMatches: weekMatches
+        };
+        let hasEvent = false;
+        if (!draft.pendingEvent && (nextWeek === 2 || Math.random() < 0.7)) {
+          const free = Math.max(0, getMaxSlots(nextAgency) - updatedPlayers.filter(p=>p.isClient).length);
+          const ev = genWeeklyEvent(draft, free);
+          if (ev) { draft.pendingEvent = ev; hasEvent = true; }
+        }
+        setState(draft);
+        setRecap({ st:nextSeason, s:nextWeek, deadline, exp, newOffersCount, matches: weekMatches, hasEvent, fired });
+      };
+
+      // ---- RISOLVI EVENTO INTERATTIVO ----
+      const handleEventChoice = choiceId => {
+        const ev = state.pendingEvent; if (!ev) return;
+        let bDelta = 0, rDelta = 0, msg = 'Decisione presa!', signedDelta = 0;
+        let players = [...state.players];
+        const upd = fn => { players = players.map(p => p.id === ev.playerId ? fn(p) : p); };
+
+        if (ev.tipo === 'unhappy') {
+          if (choiceId === 'promote') { upd(p => ({...p, morale:clamp(p.morale+14,0,100), proposto:true})); msg = 'Promessa cessione (+14 morale, mercato attivo)'; }
+          else if (choiceId === 'dinner') { bDelta = -4000; upd(p => ({...p, morale:clamp(p.morale+20,0,100), chiedeCessione:false})); msg = 'Rapporto ricucito (+20 morale)'; }
+          else { const ok = Math.random()<0.55; upd(p => ({...p, morale:clamp(p.morale+(ok?10:-6),0,100)})); msg = ok?'Scossa riuscita (+10 morale)':'Reazione fredda (-6 morale)'; }
+        } else if (ev.tipo === 'sponsor') {
+          if (choiceId === 'full') { bDelta = ev.cash; upd(p => ({...p, morale:clamp(p.morale-4,0,100)})); msg = `Sponsor firmato! +${fmtEur(ev.cash)}`; }
+          else if (choiceId === 'light') { bDelta = Math.round(ev.cash*0.55); rDelta = 0.05; upd(p => ({...p, morale:clamp(p.morale+4,0,100)})); msg = `+${fmtEur(bDelta)} e +4 morale!`; }
+          else { rDelta = 0.04; upd(p => ({...p, morale:clamp(p.morale+8,0,100)})); msg = 'Priorità al campo (+8 morale)'; }
+        } else if (ev.tipo === 'leak') {
+          if (choiceId === 'hype') { upd(p => ({...p, valoreMercato: Math.round((p.valoreMercato*1.08)/50_000)*50_000, proposto:true, morale:clamp(p.morale+5,0,100)})); msg = 'Valore +8% e asta aperta!'; }
+          else if (choiceId === 'dipl') { rDelta = 0.08; upd(p => ({...p, morale:clamp(p.morale+5,0,100)})); msg = '+0.08★ reputazione e +5 morale'; }
+          else { upd(p => ({...p, morale:clamp(p.morale+8,0,100)})); msg = 'Smentita: +8 morale'; }
+        } else if (ev.tipo === 'wonderkid' && ev.kid) {
+          if (choiceId === 'sign') {
+            bDelta = -8000; rDelta = 0.08; signedDelta = 1;
+            players.unshift({ ...ev.kid, isClient:true, scadenza:104, morale:88 });
+            msg = `Wonderkid ${ev.kid.nome} bloccato!`;
+          } else { players.push(ev.kid); msg = 'Inviato allo Scouting pubblico'; }
+        }
+
+        setState(prev => ({
+          ...prev, pendingEvent: null, players,
+          stats: { ...prev.stats, signed: prev.stats.signed + signedDelta },
+          agency: {
+            ...prev.agency, budget: prev.agency.budget + bDelta,
+            entrate: prev.agency.entrate + Math.max(0, bDelta),
+            spese: prev.agency.spese + Math.max(0, -bDelta),
+            reputazione: Math.round(clamp(prev.agency.reputazione + rDelta, 1, 5)*100)/100,
+            transazioni: bDelta !== 0 ? [{ id:uid('tx'), st:prev.stagione, s:prev.settimana, desc:ev.titolo, imp:bDelta }, ...prev.agency.transazioni].slice(0,50) : prev.agency.transazioni
+          }
+        }));
+        setShowEvent(false);
+        notify('Decisione presa', msg);
+      };
+
+      // ---- RISCATTA MISSIONE ----
+      const claimMission = m => {
+        setState(prev => ({
+          ...prev, claimedMissions: [...prev.claimedMissions, m.id],
+          agency: {
+            ...prev.agency, budget: prev.agency.budget + m.cash, entrate: prev.agency.entrate + m.cash,
+            reputazione: Math.round(clamp(prev.agency.reputazione + m.rep, 1, 5)*100)/100,
+            transazioni: [{ id:uid('tx'), st:prev.stagione, s:prev.settimana, desc:`Premio Missione: ${m.titolo}`, imp:m.cash }, ...prev.agency.transazioni].slice(0,50)
+          }
+        }));
+        notify('Missione Riscattata!', `+${fmtEur(m.cash)} e +${m.rep.toFixed(2)}★`);
+      };
+
+      // ---- TRATTATIVE A TURNI ----
+      const acceptOffer = off => {
+        const p = state.players.find(x => x.id === off.playerId); if (!p) return;
+        const toClub = getClub(off.toClubId);
+        const comm = calcComm(off.cartellino, off.stipendio, off.commPerc);
+        const repGain = Math.round(((toClub.fascia===1?0.32:toClub.fascia===2?0.2:0.14) + Math.min(0.3, off.cartellino/120_000_000)) * (1+(state.agency.upgrades.ufficio_pr||0)*0.22) * 100)/100;
+
+        setState(prev => ({
+          ...prev,
+          offers: prev.offers.filter(o => o.playerId !== p.id),
+          players: prev.players.map(x => x.id !== p.id ? x : off.tipo==='immediato'
+            ? { ...x, clubAttuale: toClub.id, stipendioSettimanale: off.stipendio, valoreMercato: Math.max(x.valoreMercato, off.cartellino), morale: clamp(x.morale+18,0,100), proposto:false, chiedeCessione:false, panchina:0, scadenza: Math.max(x.scadenza, 36) }
+            : { ...x, preClubId: toClub.id, preWage: off.stipendio, morale: clamp(x.morale+14,0,100), proposto:false, chiedeCessione:false }),
+          news: [{ id:uid('n'), st:prev.stagione, s:prev.settimana, cat:'transfer', badge:'HERE WE GO!', titolo:`${p.nome} a ${toClub.nome} per ${fmtEur(off.cartellino)}!`, testo:`Commissione incassata: ${fmtEur(comm)}.` }, ...prev.news].slice(0,60),
+          stats: { ...prev.stats, maxFee: Math.max(prev.stats.maxFee, off.cartellino), topClub: prev.stats.topClub || toClub.fascia===1 },
+          agency: {
+            ...prev.agency, budget: prev.agency.budget + comm, entrate: prev.agency.entrate + comm, trasferimenti: prev.agency.trasferimenti + 1,
+            reputazione: Math.round(clamp(prev.agency.reputazione + repGain, 1, 5)*100)/100,
+            transazioni: [{ id:uid('tx'), st:prev.stagione, s:prev.settimana, desc:`Commissione ${p.nome} → ${toClub.nome}`, imp:comm }, ...prev.agency.transazioni].slice(0,50)
+          }
+        }));
+        setActiveOfferId(null);
+        setCelebration({ nome:p.nome, ovr:p.overall, ruolo:p.ruolo, from:getClub(off.fromClubId), to:toClub, fee:off.cartellino, wage:off.stipendio, comm, repGain });
+      };
+
+      const submitCounter = off => {
+        const club = getClub(off.toClubId);
+        const staffLvl = state.agency.upgrades.staff_legale || 0;
+        const tol = 1 + (state.agency.reputazione - 1)*0.025 + staffLvl*0.035;
+        const pressure = (cFee / (off.maxFee*tol))*0.55 + (cWage / (off.maxWage*tol))*0.35 + Math.max(0, cComm - (10+staffLvl*2))*0.04;
+        const agentMsg = { autore:'agente', testo:`Chiediamo ${fmtEur(cFee)}, ${fmtWage(cWage)} e ${cComm}% commissione.` };
+        let nextOff;
+        if (pressure > 1.24) {
+          const paz = Math.max(0, off.paz - 2);
+          nextOff = { ...off, turno:off.turno+1, paz, stato: paz<=0?'saltata':'aperta', log:[...off.log, agentMsg, { autore:'club', testo: paz<=0?`Cifre fuori mercato: ${club.nome} chiude la trattativa.`:`Richiesta esagerata! Stiamo perdendo la pazienza (-2).` }] };
+        } else if (pressure <= 0.96) {
+          nextOff = { ...off, turno:off.turno+1, cartellino:cFee, stipendio:cWage, commPerc:cComm, log:[...off.log, agentMsg, { autore:'club', testo:`Affare fatto! Accettiamo ${fmtEur(cFee)}, ${fmtWage(cWage)} e ${cComm}%! Firma subito!` }] };
+          notify('Controfferta Accettata!', `${club.nome} ha detto SÌ!`);
+        } else {
+          const paz = off.paz - 1;
+          const nf = Math.max(off.cartellino, Math.round(Math.min(off.maxFee*tol, off.cartellino + (cFee-off.cartellino)*0.58)/50_000)*50_000);
+          const nw = Math.max(off.stipendio, Math.round(Math.min(off.maxWage*tol, off.stipendio + (cWage-off.stipendio)*0.6)/500)*500);
+          const nc = Math.max(off.commPerc, Math.round((off.commPerc + cComm)/2));
+          nextOff = paz<=0
+            ? { ...off, turno:off.turno+1, paz:0, stato:'saltata', log:[...off.log, agentMsg, { autore:'club', testo:`Pazienza finita: ${club.nome} si ritira.` }] }
+            : { ...off, turno:off.turno+1, paz, cartellino:nf, stipendio:nw, commPerc:nc, log:[...off.log, agentMsg, { autore:'club', testo:`Veniamoci incontro: ${fmtEur(nf)}, ${fmtWage(nw)} e ${nc}%.` }] };
+        }
+        setState(prev => ({ ...prev, offers: prev.offers.map(o => o.id===off.id ? nextOff : o) }));
+        setCounterMode(false);
+      };
+
+      // ---- SCOUTING SIGN ----
+      const confirmSign = () => {
+        if (!signModal) return;
+        const clientsCount = state.players.filter(p=>p.isClient).length;
+        if (clientsCount >= getMaxSlots(state.agency)) return notify('Slot Esauriti','Espandi gli slot in Agenzia','warning');
+        const { prob } = calcSignOdds(signModal, state.agency, signBonus);
+        if (Math.random()*100 > prob) {
+          setSignModal(null);
+          return notify(`${signModal.nome} ha rifiutato`, `Probabilità era ${prob}%. Prova con un bonus più alto.`, 'warning');
+        }
+        setState(prev => ({
+          ...prev,
+          stats: { ...prev.stats, signed: prev.stats.signed + 1 },
+          players: prev.players.map(p => p.id===signModal.id ? { ...p, isClient:true, scadenza:52, morale:clamp(p.morale+8,70,100) } : p),
+          agency: {
+            ...prev.agency, budget: prev.agency.budget - signBonus, spese: prev.agency.spese + signBonus,
+            transazioni: signBonus>0 ? [{ id:uid('tx'), st:prev.stagione, s:prev.settimana, desc:`Bonus firma ${signModal.nome}`, imp:-signBonus }, ...prev.agency.transazioni].slice(0,50) : prev.agency.transazioni
+          }
+        }));
+        notify(`Benvenuto ${signModal.nome}!`, 'Nuovo assistito aggiunto alla scuderia!');
+        setSignModal(null);
+      };
+
+      // Derived values
+      const clients = state.players.filter(p => p.isClient).sort((a,b)=>b.valoreMercato-a.valoreMercato);
+      const maxSlots = getMaxSlots(state.agency);
+      const openOffers = state.offers.filter(o => o.stato === 'aperta');
+      const rank = getRank(state.agency.reputazione);
+      const claimableCount = MISSIONS.filter(m => !state.claimedMissions.includes(m.id) && m.ok(state)).length;
+      const activeOffer = state.offers.find(o => o.id === activeOfferId) || null;
+      const managedClient = clients.find(c => c.id === manageClientId) || null;
+      const maxComm = getMaxComm(state.agency.upgrades.staff_legale || 0);
+
+      const scoutList = useMemo(() => {
+        const q = scoutSearch.trim().toLowerCase();
+        return state.players.filter(p => !p.isClient)
+          .map(p => ({ p, odds: calcSignOdds(p, state.agency, 0) }))
+          .filter(({ p, odds }) => {
+            if (scoutPreset==='recommended' && odds.prob < 45) return false;
+            if (scoutPreset==='u21' && (p.eta > 21 || p.potenziale < 78)) return false;
+            if (scoutPreset==='stars' && p.overall < 82) return false;
+            if (scoutRole !== 'ALL' && p.ruolo !== scoutRole) return false;
+            if (q && !p.nome.toLowerCase().includes(q) && !getClub(p.clubAttuale).nome.toLowerCase().includes(q)) return false;
+            return true;
+          })
+          .sort((a,b) => b.odds.prob - a.odds.prob || b.p.potenziale - a.p.potenziale);
+      }, [state.players, state.agency, scoutPreset, scoutSearch, scoutRole]);
+
+      const NAV = [
+        { id:'dashboard', label:'Centro Carriera', short:'Home', badge: (state.pendingEvent?1:0)+claimableCount },
+        { id:'clients', label:'Scuderia', short:'Assistiti', badge: clients.filter(c=>c.morale<35).length },
+        { id:'scouting', label:'Scouting', short:'Scouting', badge: 0 },
+        { id:'negotiations', label:'Trattative', short:'Trattative', badge: openOffers.length },
+        { id:'agency', label:'Agenzia', short:'Agenzia', badge: 0 },
+      ];
+
+      return (
+        <div className="min-h-screen bg-[#F1F5F9] text-slate-900">
+          {/* TOAST */}
+          {toast && (
+            <div className="fixed top-4 right-4 z-50 max-w-xs bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-white/10 animate-pop">
+              <p className="text-xs font-extrabold text-emerald-400">{toast.titolo}</p>
+              <p className="text-xs text-slate-200 mt-0.5">{toast.testo}</p>
+            </div>
+          )}
+
+          {/* DESKTOP SIDEBAR */}
+          <aside className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 bg-[#0B1220] text-slate-200 border-r border-white/10 z-30">
+            <div className="px-5 pt-6 pb-5 border-b border-white/10">
+              <p className="font-display font-extrabold text-lg text-white">⚽ ProAgent</p>
+              <p className="text-xs font-semibold text-emerald-400 mt-0.5">{rank.titolo}</p>
+              {isDeadlineDay(state.settimana) && (
+                <div className="mt-2.5 py-1 px-2.5 rounded-lg bg-rose-600 text-white text-[11px] font-extrabold text-center">🔥 DEADLINE DAY!</div>
+              )}
+            </div>
+            <nav className="flex-1 px-3 py-4 space-y-1">
+              {NAV.map(n => (
+                <button key={n.id} onClick={() => setTab(n.id)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition ${tab===n.id?'bg-white text-slate-950':'text-slate-400 hover:bg-white/10 hover:text-white'}`}>
+                  <span>{n.label}</span>
+                  {n.badge > 0 && <span className="px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-400 text-slate-950">{n.badge}</span>}
+                </button>
+              ))}
+            </nav>
+            <div className="p-4 border-t border-white/10 space-y-3 bg-white/[0.03]">
+              <div className="rounded-xl bg-white/[0.06] p-3 space-y-1.5 text-xs">
+                <div className="flex justify-between"><span className="text-slate-400">Stag.{state.stagione} · S{state.settimana}/52</span><span className="text-emerald-300 font-bold">{isWindowOpen(state.settimana)?'Mercato':'Pre-acc.'}</span></div>
+                <div className="flex justify-between"><span className="text-slate-400">Budget</span><span className={`font-mono-num font-bold ${state.agency.budget<0?'text-rose-400':'text-emerald-400'}`}>{fmtEur(state.agency.budget)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-400">Reputazione</span><span className="font-mono-num font-bold text-amber-400">★ {state.agency.reputazione.toFixed(1)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-400">Assistiti</span><span className="font-mono-num font-bold">{clients.length}/{maxSlots}</span></div>
+              </div>
+              <button onClick={handleAdvanceWeek} className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition">⏩ Gioca Settimana</button>
+            </div>
+          </aside>
+
+          {/* MOBILE HEADER */}
+          <header className="lg:hidden sticky top-0 z-30 bg-[#0B1220] text-white px-4 py-2.5 flex items-center justify-between border-b border-white/10">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-display font-extrabold text-sm">⚽ ProAgent</span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300">S{state.settimana} {isWindowOpen(state.settimana)?'Mercato':''}</span>
+              </div>
+              <div className="flex gap-3 text-xs font-mono-num mt-0.5">
+                <span className="text-emerald-400 font-bold">{fmtEur(state.agency.budget)}</span>
+                <span className="text-amber-400 font-bold">★ {state.agency.reputazione.toFixed(1)}</span>
+              </div>
+            </div>
+            <button onClick={handleAdvanceWeek} className="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">⏩ Gioca</button>
+          </header>
+
+          {/* MOBILE BOTTOM NAV */}
+          <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0B1220] border-t border-white/10 grid grid-cols-5 py-2 px-1">
+            {NAV.map(n => (
+              <button key={n.id} onClick={() => setTab(n.id)} className={`relative flex flex-col items-center text-[10px] font-bold py-1 rounded-lg ${tab===n.id?'text-emerald-400':'text-slate-400'}`}>
+                <span>{n.short}</span>
+                {n.badge > 0 && <span className="absolute top-0 right-3 px-1 rounded-full bg-amber-400 text-slate-950 text-[9px]">{n.badge}</span>}
+              </button>
+            ))}
+          </nav>
+
+          {/* MAIN CONTENT */}
+          <main className="lg:pl-64 pb-24 lg:pb-10">
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-5">
+
+              {/* ================= TAB 1: DASHBOARD ================= */}
+              {tab === 'dashboard' && (
+                <>
+                  <section className="broadcast-surface rounded-2xl p-5 sm:p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <div className="flex flex-wrap gap-2 mb-2">
+                        <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs font-bold">🏆 {rank.titolo}</span>
+                        <span className="px-2.5 py-0.5 rounded-lg bg-white/10 text-xs font-bold">
+                          {isDeadlineDay(state.settimana)?'🔥 DEADLINE DAY!':isWindowOpen(state.settimana)?'Mercato Aperto':'Finestra Chiusa (Pre-accordi)'}
+                        </span>
+                      </div>
+                      <h1 className="text-2xl font-display font-extrabold">{state.agency.nome}</h1>
+                      <p className="text-xs text-slate-300 mt-1">Stagione {state.stagione} · Settimana {state.settimana}/52 · Spese: -{fmtEur(getWeeklyExpenses(state.agency))}/sett</p>
+                    </div>
+                    <div className="sm:w-52 rounded-xl bg-white/[0.06] p-3.5 text-xs space-y-1.5">
+                      <div className="flex justify-between font-bold"><span>Reputazione</span><span className="text-amber-400 font-mono-num">★ {state.agency.reputazione.toFixed(2)}</span></div>
+                      <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-amber-400" style={{width:`${rank.next?clamp(((state.agency.reputazione-rank.min)/(rank.next-rank.min))*100,0,100):100}%`}} /></div>
+                      <p className="text-[11px] text-slate-400">{rank.next?`Prossimo grado a ${rank.next.toFixed(1)}★`:'Grado massimo!'}</p>
+                    </div>
+                  </section>
+
+                  {state.pendingEvent && (
+                    <button onClick={() => setShowEvent(true)} className="w-full text-left rounded-2xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-400 p-4 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-500 text-slate-950">💬 Messaggio Urgente · {state.pendingEvent.mittente}</span>
+                        <p className="font-display font-extrabold text-sm sm:text-base text-slate-900 mt-1">{state.pendingEvent.titolo}</p>
+                        <p className="text-xs text-slate-600 truncate">"{state.pendingEvent.messaggio}"</p>
+                      </div>
+                      <span className="shrink-0 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Rispondi →</span>
+                    </button>
+                  )}
+
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <button onClick={() => openOffers.length ? setTab('negotiations') : handleAdvanceWeek()} className="text-left surface-card rounded-2xl p-4 flex items-center justify-between hover:border-emerald-400 transition">
+                      <div>
+                        <p className="text-sm font-extrabold">{openOffers.length ? `🤝 ${openOffers.length} Offerte da Trattare` : '⏩ Simula Prossima Giornata'}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{openOffers.length ? 'Apri la sala trattative e incassa commissioni' : 'Gioca le partite e genera nuovi eventi'}</p>
+                      </div>
+                      <span className="text-emerald-600 font-bold">→</span>
+                    </button>
+                    <button onClick={() => setTab(clients.length < maxSlots ? 'scouting' : 'clients')} className="text-left surface-card rounded-2xl p-4 flex items-center justify-between hover:border-slate-400 transition">
+                      <div>
+                        <p className="text-sm font-extrabold">{clients.length < maxSlots ? `🔎 ${maxSlots - clients.length} Slot Liberi nello Scouting` : '👥 Gestisci la tua Scuderia'}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{clients.length < maxSlots ? 'Ingaggia nuovi talenti consigliati per te' : 'Proponi i tuoi assistiti sul mercato'}</p>
+                      </div>
+                      <span className="text-slate-500 font-bold">→</span>
+                    </button>
+                  </div>
+
+                  <section className="surface-card rounded-2xl p-5 space-y-4">
+                    <div className="flex gap-1.5 bg-slate-100 p-1 rounded-xl w-fit">
+                      {[['missions','🎯 Missioni'],['matches','⚽ Ultime Partite'],['news','📢 Here We Go!']].map(([id,lbl]) => (
+                        <button key={id} onClick={() => setDashSub(id)} className={`px-3.5 py-1.5 rounded-lg text-xs font-bold ${dashSub===id?'bg-white text-slate-900 shadow-xs':'text-slate-500'}`}>{lbl}</button>
+                      ))}
+                    </div>
+
+                    {dashSub === 'missions' && (
+                      <div className="space-y-2.5">
+                        {MISSIONS.filter(m => !state.claimedMissions.includes(m.id)).map(m => {
+                          const done = m.ok(state);
+                          return (
+                            <div key={m.id} className={`rounded-xl p-3.5 border flex items-center justify-between gap-3 ${done?'bg-emerald-50 border-emerald-300':'bg-slate-50 border-slate-200'}`}>
+                              <div><p className="text-sm font-bold">{m.titolo}</p><p className="text-xs text-slate-600">{m.desc}</p></div>
+                              <div className="flex items-center gap-3 shrink-0">
+                                <div className="text-right text-[11px] font-mono-num font-bold"><span className="text-emerald-700 block">+{fmtEur(m.cash)}</span><span className="text-amber-600">+{m.rep.toFixed(2)}★</span></div>
+                                {done ? <button onClick={() => claimMission(m)} className="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Riscatta</button>
+                                      : <span className="text-xs font-bold text-slate-400">In corso</span>}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {dashSub === 'matches' && (
+                      state.lastMatches.length === 0
+                        ? <p className="text-xs text-slate-500 text-center py-6">Premi <strong>Gioca Settimana</strong> per simulare le partite.</p>
+                        : <div className="divide-y divide-slate-100">
+                            {state.lastMatches.map(m => (
+                              <div key={m.id} className="py-3 flex items-center justify-between text-xs">
+                                <div>
+                                  <span className="font-bold text-sm">{m.nome}</span> <span className="text-slate-500">({m.club} {m.ris})</span>
+                                  <p className="text-slate-600 mt-0.5">{m.inf?'Infortunato':!m.giocato?'Panchina':`${m.gol} gol · ${m.assist} assist`}</p>
+                                </div>
+                                {m.giocato && <span className={`px-2.5 py-1 rounded-lg font-mono-num font-extrabold ${m.voto>=7.8?'bg-amber-400 text-slate-950':'bg-slate-900 text-white'}`}>{m.voto.toFixed(1)}</span>}
+                              </div>
+                            ))}
+                          </div>
+                    )}
+
+                    {dashSub === 'news' && (
+                      <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+                        {state.news.slice(0,25).map(n => (
+                          <article key={n.id} className="py-3">
+                            <div className="flex justify-between text-[10px] mb-1">
+                              <span className={`px-2 py-0.5 rounded font-extrabold ${n.badge.includes('HERE WE GO')?'bg-emerald-600 text-white':'bg-slate-100 text-slate-700'}`}>{n.badge}</span>
+                              <span className="font-mono-num text-slate-400">St.{n.st} S{n.s}</span>
+                            </div>
+                            <p className="text-sm font-bold">{n.titolo}</p>
+                            <p className="text-xs text-slate-600">{n.testo}</p>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                </>
+              )}
+
+              {/* ================= TAB 2: I MIEI ASSISTITI ================= */}
+              {tab === 'clients' && (
+                <>
+                  <div className="flex items-end justify-between">
+                    <div>
+                      <h1 className="text-2xl font-display font-extrabold">La Tua Scuderia</h1>
+                      <p className="text-sm text-slate-500">{clients.length}/{maxSlots} slot · Valore: <strong className="font-mono-num text-slate-900">{fmtEur(clients.reduce((s,p)=>s+p.valoreMercato,0))}</strong></p>
+                    </div>
+                    {clients.length < maxSlots && <button onClick={() => setTab('scouting')} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">+ Ingaggia</button>}
+                  </div>
+                  <div className="grid lg:grid-cols-2 gap-4">
+                    {clients.map(p => {
+                      const club = getClub(p.clubAttuale);
+                      return (
+                        <article key={p.id} className="surface-card rounded-2xl overflow-hidden flex flex-col justify-between">
+                          <div className="p-4 text-white flex items-center justify-between" style={{background:`linear-gradient(135deg,#0B1220 35%, ${club.colore} 145%)`}}>
+                            <div className="flex items-center gap-3">
+                              <div className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center font-mono-num font-extrabold ${p.overall>=85?'bg-amber-400 text-slate-950':p.overall>=75?'bg-emerald-500 text-slate-950':'bg-white text-slate-950'}`}>
+                                <span className="text-lg leading-none">{p.overall}</span>
+                                <span className="text-[9px]">{p.ruolo}</span>
+                              </div>
+                              <div>
+                                <h2 className="font-display font-extrabold text-base">{p.nome} {p.mediaVoto>=7.2 && '🔥'}</h2>
+                                <p className="text-xs text-slate-300">{club.nome} · {p.eta} anni</p>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[10px] text-slate-300 block">POT</span>
+                              <span className="font-mono-num font-extrabold text-emerald-400">{p.potenziale}</span>
+                            </div>
+                          </div>
+                          <div className="p-4 space-y-3">
+                            <div className="flex justify-between text-xs py-2 border-b border-slate-100">
+                              <div><span className="text-slate-400 block">Valore</span><strong className="font-mono-num text-sm">{fmtEur(p.valoreMercato)}</strong></div>
+                              <div className="text-right"><span className="text-slate-400 block">Stagione</span><strong className="font-mono-num">{p.presenze}P · {p.gol}G · {p.assist}A · {p.presenze?p.mediaVoto.toFixed(1):'—'}</strong></div>
+                            </div>
+                            <div className="space-y-1">
+                              <div className="flex justify-between text-xs font-bold">
+                                <span className={p.morale<30?'text-rose-600':'text-slate-700'}>Morale {p.morale}% {p.morale<30 && '⚠️'}</span>
+                                <span className="text-slate-500 font-mono-num">Mandato {p.scadenza}s</span>
+                              </div>
+                              <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className={`h-full ${p.morale>=65?'bg-emerald-500':p.morale>=35?'bg-amber-400':'bg-rose-600'}`} style={{width:`${p.morale}%`}} /></div>
+                            </div>
+                            <div className="flex gap-2 pt-1">
+                              <button onClick={() => setState(prev => ({...prev, players: prev.players.map(x => x.id===p.id?{...x, proposto:!x.proposto}:x)}))}
+                                className={`flex-1 py-2 rounded-xl text-xs font-bold ${p.proposto?'bg-emerald-50 text-emerald-700 border border-emerald-300':'bg-slate-900 text-white'}`}>
+                                {p.proposto ? 'Sul Mercato ✓' : 'Proponi sul Mercato'}
+                              </button>
+                              <button onClick={() => setManageClientId(p.id)} className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold">Gestisci →</button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+
+              {/* ================= TAB 3: SCOUTING ================= */}
+              {tab === 'scouting' && (
+                <>
+                  <div>
+                    <h1 className="text-2xl font-display font-extrabold">Scouting & Mercato</h1>
+                    <p className="text-sm text-slate-500">{scoutList.length} calciatori trovati · {Math.max(0, maxSlots - clients.length)} slot liberi</p>
+                  </div>
+                  <div className="surface-card rounded-2xl p-4 space-y-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {[['recommended','Consigliati per te'],['u21','Giovani U21'],['stars','Top Player'],['all','Tutti']].map(([id,l]) => (
+                        <button key={id} onClick={() => setScoutPreset(id)} className={`px-3 py-1.5 rounded-xl text-xs font-bold ${scoutPreset===id?'bg-slate-900 text-white':'bg-slate-100 text-slate-600'}`}>{l}</button>
+                      ))}
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input value={scoutSearch} onChange={e=>setScoutSearch(e.target.value)} placeholder="Cerca nome o club..." className="flex-1 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm" />
+                      <div className="flex gap-1 bg-slate-100 p-1 rounded-xl">
+                        {['ALL','POR','DIF','CEN','ATT'].map(r => (
+                          <button key={r} onClick={() => setScoutRole(r)} className={`px-2.5 py-1 rounded-lg text-xs font-bold ${scoutRole===r?'bg-white text-slate-900 shadow-xs':'text-slate-500'}`}>{r==='ALL'?'Tutti':r}</button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                    {scoutList.map(({ p, odds }) => (
+                      <article key={p.id} className="surface-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+                        <div className="flex justify-between items-start gap-2">
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <h3 className="font-bold text-sm">{p.nome}</h3>
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${roleBadge(p.ruolo)}`}>{p.ruolo}</span>
+                            </div>
+                            <p className="text-xs text-slate-500">{getClub(p.clubAttuale).nome} · {p.eta} anni</p>
+                          </div>
+                          <span className="px-2 py-1 rounded-lg bg-slate-100 text-xs font-mono-num font-bold">{p.overall}→<span className="text-emerald-700">{p.potenziale}</span></span>
+                        </div>
+                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                          <div className="text-xs flex items-center gap-2">
+                            <strong className="font-mono-num">{fmtEur(p.valoreMercato)}</strong>
+                            <span className={`px-1.5 py-0.5 rounded font-mono-num font-bold text-[11px] ${odds.prob>=60?'bg-emerald-50 text-emerald-700':'bg-amber-50 text-amber-700'}`}>{odds.prob}%</span>
+                          </div>
+                          <button onClick={() => { setSignModal(p); setSignBonus(Math.min(odds.recBonus, Math.max(0, Math.floor(state.agency.budget/500)*500))); }}
+                            className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold">Ingaggia</button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {/* ================= TAB 4: TRATTATIVE ================= */}
+              {tab === 'negotiations' && (
+                <>
+                  <h1 className="text-2xl font-display font-extrabold">Trattative Attive ({openOffers.length})</h1>
+                  {openOffers.length === 0 ? (
+                    <div className="surface-card rounded-2xl p-10 text-center space-y-2">
+                      <p className="font-bold">Nessuna offerta sul tavolo</p>
+                      <p className="text-xs text-slate-500">Proponi i tuoi giocatori sul mercato o gioca le prossime settimane.</p>
+                    </div>
+                  ) : (
+                    <div className="grid lg:grid-cols-2 gap-4">
+                      {openOffers.map(off => {
+                        const p = state.players.find(x=>x.id===off.playerId); if (!p) return null;
+                        const to = getClub(off.toClubId);
+                        const comm = calcComm(off.cartellino, off.stipendio, off.commPerc);
+                        return (
+                          <article key={off.id} className="surface-card rounded-2xl p-5 space-y-4">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <h3 className="font-display font-extrabold text-base">{p.nome} → {to.nome}</h3>
+                                <p className="text-xs text-slate-500">Da {getClub(off.fromClubId).nome} · Scade tra {off.scadenza}s</p>
+                              </div>
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${off.isDeadlineDay?'bg-rose-600 text-white':'bg-emerald-50 text-emerald-700'}`}>{off.isDeadlineDay?'Deadline Day!':off.tipo}</span>
+                            </div>
+                            <div className="flex justify-between py-3 border-y border-slate-100">
+                              <div><span className="text-[11px] text-slate-400 block">Offerta</span><strong className="font-mono-num text-base">{fmtEur(off.cartellino)}</strong> <span className="text-xs text-slate-500">({fmtWage(off.stipendio)})</span></div>
+                              <div className="text-right"><span className="text-[11px] text-emerald-700 font-bold block">Incassi Tu</span><strong className="font-mono-num text-lg text-emerald-700">{fmtEur(comm)}</strong></div>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-slate-500">Pazienza: {'🟢'.repeat(off.paz)}{'⚪'.repeat(Math.max(0,off.pazMax-off.paz))}</span>
+                              <button onClick={() => { setActiveOfferId(off.id); setCounterMode(false); }} className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold">Tratta Offerta</button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* ================= TAB 5: AGENZIA ================= */}
+              {tab === 'agency' && (
+                <>
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                    <div>
+                      <h1 className="text-2xl font-display font-extrabold">Agenzia & Ufficio</h1>
+                      <p className="text-sm text-slate-500">{SLOT_TIERS[state.agency.slotLivello].titolo} · Budget <strong className="font-mono-num text-slate-900">{fmtEur(state.agency.budget)}</strong></p>
+                    </div>
+                    <div className="flex gap-1 bg-slate-200/70 p-1 rounded-xl w-fit">
+                      {[['upgrades','Potenziamenti'],['finance','Bilancio'],['settings','Impostazioni']].map(([id,l]) => (
+                        <button key={id} onClick={() => setAgencySub(id)} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${agencySub===id?'bg-white text-slate-900 shadow-xs':'text-slate-600'}`}>{l}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {agencySub === 'upgrades' && (
+                    <div className="space-y-4">
+                      <div className="surface-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <h2 className="font-bold">Slot Assistiti: {maxSlots} / 15</h2>
+                          <p className="text-xs text-slate-500">{SLOT_TIERS[state.agency.slotLivello+1] ? `Prossimo livello: ${SLOT_TIERS[state.agency.slotLivello+1].max} slot (${SLOT_TIERS[state.agency.slotLivello+1].titolo})` : 'Capienza massima raggiunta!'}</p>
+                        </div>
+                        {SLOT_TIERS[state.agency.slotLivello+1] && (
+                          <button disabled={state.agency.budget < SLOT_TIERS[state.agency.slotLivello+1].costo}
+                            onClick={() => {
+                              const next = SLOT_TIERS[state.agency.slotLivello+1];
+                              setState(prev => ({ ...prev, agency: { ...prev.agency, budget: prev.agency.budget-next.costo, spese: prev.agency.spese+next.costo, slotLivello: prev.agency.slotLivello+1, transazioni:[{id:uid('tx'),st:prev.stagione,s:prev.settimana,desc:`Espansione ${next.max} slot`,imp:-next.costo},...prev.agency.transazioni] } }));
+                              notify('Slot Espansi!', `Ora puoi gestire fino a ${next.max} assistiti.`);
+                            }}
+                            className={`px-4 py-2.5 rounded-xl text-xs font-bold ${state.agency.budget>=SLOT_TIERS[state.agency.slotLivello+1].costo?'bg-emerald-600 text-white':'bg-slate-100 text-slate-400'}`}>
+                            Passa a {SLOT_TIERS[state.agency.slotLivello+1].max} Slot · {fmtEur(SLOT_TIERS[state.agency.slotLivello+1].costo)}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid md:grid-cols-2 gap-4">
+                        {UPGRADES.map(u => {
+                          const lvl = state.agency.upgrades[u.id] || 0;
+                          const maxed = lvl >= u.costi.length;
+                          const cost = maxed ? 0 : u.costi[lvl];
+                          return (
+                            <div key={u.id} className="surface-card rounded-2xl p-5 flex flex-col justify-between gap-3">
+                              <div>
+                                <div className="flex justify-between"><h3 className="font-bold text-sm">{u.nome}</h3><span className="text-xs font-mono-num text-slate-400">Lv.{lvl}/{u.costi.length}</span></div>
+                                <p className="text-xs text-slate-600 mt-1.5">{maxed ? u.effetti[lvl-1] : u.effetti[lvl]}</p>
+                              </div>
+                              <div className="flex justify-between items-center pt-2 border-t border-slate-100">
+                                {maxed ? <span className="text-xs font-bold text-emerald-700">Massimo ✓</span> : (
+                                  <>
+                                    <span className="font-mono-num font-bold text-xs">{fmtEur(cost)}</span>
+                                    <button disabled={state.agency.budget < cost} onClick={() => {
+                                      const repB = u.id==='ufficio_lusso' ? 0.45 : 0.08;
+                                      setState(prev => ({ ...prev, agency: { ...prev.agency, budget: prev.agency.budget-cost, spese: prev.agency.spese+cost, reputazione: Math.round(clamp(prev.agency.reputazione+repB,1,5)*100)/100, upgrades:{...prev.agency.upgrades, [u.id]:lvl+1}, transazioni:[{id:uid('tx'),st:prev.stagione,s:prev.settimana,desc:`${u.nome} Lv.${lvl+1}`,imp:-cost},...prev.agency.transazioni] } }));
+                                      notify(u.nome, `Potenziato al livello ${lvl+1}!`);
+                                    }} className={`px-3.5 py-1.5 rounded-xl text-xs font-bold ${state.agency.budget>=cost?'bg-slate-900 text-white':'bg-slate-100 text-slate-400'}`}>Potenzia</button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {agencySub === 'finance' && (
+                    <div className="surface-card rounded-2xl p-5 space-y-4">
+                      <div className="grid sm:grid-cols-3 gap-3 text-center">
+                        <div className="p-3 rounded-xl bg-emerald-50"><p className="text-xs text-emerald-700">Entrate</p><p className="font-mono-num font-extrabold text-emerald-700">+{fmtEur(state.agency.entrate)}</p></div>
+                        <div className="p-3 rounded-xl bg-rose-50"><p className="text-xs text-rose-700">Spese/sett</p><p className="font-mono-num font-extrabold text-rose-600">-{fmtEur(getWeeklyExpenses(state.agency))}</p></div>
+                        <div className="p-3 rounded-xl bg-slate-50"><p className="text-xs text-slate-500">Colpi Chiusi</p><p className="font-mono-num font-extrabold">{state.agency.trasferimenti}</p></div>
+                      </div>
+                      <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto text-xs">
+                        {state.agency.transazioni.map(tx => (
+                          <div key={tx.id} className="py-2.5 flex justify-between">
+                            <span>{tx.desc} <span className="text-slate-400">(St.{tx.st} S{tx.s})</span></span>
+                            <strong className={`font-mono-num ${tx.imp>=0?'text-emerald-600':'text-rose-600'}`}>{tx.imp>=0?'+':''}{fmtEur(tx.imp)}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {agencySub === 'settings' && (
+                    <div className="surface-card rounded-2xl p-5 max-w-md space-y-5">
+                      <div className="space-y-2">
+                        <label className="text-xs font-bold block">Nome Agenzia</label>
+                        <div className="flex gap-2">
+                          <input value={nameInput} onChange={e=>setNameInput(e.target.value)} className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+                          <button onClick={() => { if(nameInput.trim().length>=2){ setState(p=>({...p, agency:{...p.agency, nome:nameInput.trim()}})); notify('Salvato','Nome agenzia aggiornato.'); }}} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Salva</button>
+                        </div>
+                      </div>
+                      <div className="pt-4 border-t border-slate-100">
+                        <button onClick={() => { if(confirm('Ricominciare una nuova carriera da zero?')){ localStorage.removeItem(STORAGE_KEY); setState(createInitialState()); setTab('dashboard'); }}}
+                          className="w-full py-2.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">🔄 Nuova Carriera (Reset)</button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </main>
+
+          {/* ================= MODALI IMMERSIVE ================= */}
+          {/* 1. RIEPILOGO GIORNATA */}
+          {recap && (
+            <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4" onClick={() => setRecap(null)}>
+              <div className="w-full max-w-md rounded-2xl bg-[#0B1220] text-white border border-white/15 overflow-hidden animate-pop" onClick={e=>e.stopPropagation()}>
+                <div className="p-4 border-b border-white/10 flex justify-between items-center">
+                  <div>
+                    <p className="text-[11px] font-bold text-emerald-400 uppercase">Riepilogo St.{recap.st} · Sett.{recap.s}</p>
+                    <h2 className="font-display font-extrabold text-lg">{recap.deadline?'🔥 DEADLINE DAY!':'Risultati della Giornata'}</h2>
+                  </div>
+                  <span className="text-xs font-mono-num text-rose-400">-{fmtEur(recap.exp)}</span>
+                </div>
+                <div className="p-4 space-y-2.5 max-h-80 overflow-y-auto">
+                  {recap.fired.length > 0 && <div className="p-3 rounded-xl bg-rose-950 text-rose-200 text-xs font-bold">⚠️ Licenziato da: {recap.fired.join(', ')}</div>}
+                  {recap.matches.map(m => (
+                    <div key={m.id} className="p-3 rounded-xl bg-white/5 border border-white/10 flex justify-between items-center text-xs">
+                      <div>
+                        <p className="font-bold text-sm">{m.nome} <span className="text-slate-400 text-xs">{m.club} {m.ris}</span></p>
+                        <p className="text-slate-300">{m.inf?'Infortunato':!m.giocato?'Panchina':`${m.gol?`⚽ ${m.gol} Gol `:''}${m.assist?`🎯 ${m.assist} Assist`:''}${!m.gol&&!m.assist?'Titolare':''}`}</p>
+                      </div>
+                      {m.giocato && <span className={`px-2.5 py-1 rounded-lg font-mono-num font-extrabold ${m.voto>=7.8?'bg-amber-400 text-slate-950':'bg-emerald-500 text-slate-950'}`}>{m.voto.toFixed(1)}</span>}
+                    </div>
+                  ))}
+                  {recap.newOffersCount > 0 && (
+                    <button onClick={() => { setRecap(null); setTab('negotiations'); }} className="w-full p-3 rounded-xl bg-emerald-600 font-bold text-xs text-left flex justify-between">
+                      <span>🤝 {recap.newOffersCount} nuove offerte ricevute!</span><span>Apri →</span>
+                    </button>
+                  )}
+                  {recap.hasEvent && (
+                    <button onClick={() => { setRecap(null); setShowEvent(true); }} className="w-full p-3 rounded-xl bg-amber-400 text-slate-950 font-extrabold text-xs text-left flex justify-between">
+                      <span>💬 Nuovo messaggio urgente in arrivo!</span><span>Rispondi →</span>
+                    </button>
+                  )}
+                </div>
+                <div className="p-4 border-t border-white/10"><button onClick={() => setRecap(null)} className="w-full py-2.5 rounded-xl bg-white text-slate-950 font-extrabold text-sm">Continua</button></div>
+              </div>
+            </div>
+          )}
+
+          {/* 2. MESSAGGIO INTERATTIVO */}
+          {showEvent && state.pendingEvent && (
+            <div className="fixed inset-0 z-50 bg-slate-950/75 flex items-center justify-center p-4" onClick={() => setShowEvent(false)}>
+              <div className="w-full max-w-md rounded-2xl bg-white overflow-hidden shadow-2xl animate-pop" onClick={e=>e.stopPropagation()}>
+                <div className="p-4 bg-[#0B1220] text-white">
+                  <p className="text-[10px] font-bold uppercase text-emerald-400">{state.pendingEvent.ruolo}</p>
+                  <h2 className="font-display font-extrabold text-base">{state.pendingEvent.mittente}</h2>
+                </div>
+                <div className="p-5 space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-slate-100 text-sm text-slate-800">"{state.pendingEvent.messaggio}"</div>
+                  <div className="space-y-2">
+                    {state.pendingEvent.scelte.map(c => {
+                      const noCash = c.cost && state.agency.budget < c.cost;
+                      return (
+                        <button key={c.id} disabled={noCash} onClick={() => handleEventChoice(c.id)}
+                          className={`w-full text-left p-3 rounded-xl border transition ${noCash?'opacity-40 bg-slate-50':'hover:border-slate-900 bg-white'}`}>
+                          <p className="text-sm font-bold">{c.label}</p>
+                          <p className="text-xs text-slate-500">{c.hint}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3. HERE WE GO CELEBRATION */}
+          {celebration && (
+            <div className="fixed inset-0 z-50 bg-slate-950/80 flex items-center justify-center p-4" onClick={() => setCelebration(null)}>
+              <div className="w-full max-w-sm rounded-3xl bg-[#0B1220] text-white border border-emerald-500/40 overflow-hidden text-center animate-pop" onClick={e=>e.stopPropagation()}>
+                <div className="bg-emerald-600 py-3 font-display font-extrabold text-sm tracking-wider">🔥 HERE WE GO! · UFFICIALE</div>
+                <div className="p-6 space-y-4">
+                  <p className="text-xs text-slate-400">{celebration.from.nome} ➔ <strong className="text-white">{celebration.to.nome}</strong></p>
+                  <h2 className="font-display font-extrabold text-3xl">{celebration.nome}</h2>
+                  <p className="text-sm text-slate-300">Chiuso per <strong className="text-white font-mono-num">{fmtEur(celebration.fee)}</strong> ({fmtWage(celebration.wage)})</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-3 rounded-xl bg-emerald-950 border border-emerald-500/30"><span className="text-[10px] text-emerald-300 block">COMMISSIONE</span><strong className="font-mono-num text-emerald-400">+{fmtEur(celebration.comm)}</strong></div>
+                    <div className="p-3 rounded-xl bg-amber-950 border border-amber-500/30"><span className="text-[10px] text-amber-300 block">REPUTAZIONE</span><strong className="font-mono-num text-amber-400">+{celebration.repGain.toFixed(2)}★</strong></div>
+                  </div>
+                  <button onClick={() => setCelebration(null)} className="w-full py-3 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-sm">Fantastico!</button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 4. SALA TRATTATIVE A TURNI */}
+          {activeOffer && (() => {
+            const p = state.players.find(x => x.id === activeOffer.playerId); if (!p) return null;
+            const to = getClub(activeOffer.toClubId);
+            const comm = calcComm(activeOffer.cartellino, activeOffer.stipendio, activeOffer.commPerc);
+            const lastMsg = [...activeOffer.log].reverse().find(l => l.autore === 'club');
+            return (
+              <div className="fixed inset-0 z-50 bg-slate-950/70 flex items-center justify-center p-4" onClick={() => setActiveOfferId(null)}>
+                <div className="w-full max-w-lg rounded-2xl bg-white overflow-hidden shadow-2xl animate-pop" onClick={e=>e.stopPropagation()}>
+                  <div className="p-4 bg-[#0B1220] text-white flex justify-between items-center">
+                    <div><p className="text-[10px] font-bold text-emerald-400">SALA TRATTATIVE · TURNO {activeOffer.turno}</p><h2 className="font-display font-extrabold">{p.nome} → {to.nome}</h2></div>
+                    <span className="text-xs">Pazienza: {'🟢'.repeat(activeOffer.paz)}{'⚪'.repeat(Math.max(0,activeOffer.pazMax-activeOffer.paz))}</span>
+                  </div>
+                  <div className="p-5 space-y-4">
+                    {lastMsg && <div className="p-3.5 rounded-xl bg-slate-100 text-xs sm:text-sm"><strong>DS {to.nome}:</strong> "{lastMsg.testo}"</div>}
+                    {activeOffer.stato === 'saltata' ? (
+                      <button onClick={() => { setState(prev=>({...prev, offers:prev.offers.filter(o=>o.id!==activeOffer.id)})); setActiveOfferId(null); }} className="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Chiudi Trattativa Saltata</button>
+                    ) : !counterMode ? (
+                      <>
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                          <div className="p-2.5 rounded-xl bg-slate-50 border"><span className="text-[10px] text-slate-400 block">Cartellino</span><strong className="font-mono-num text-sm">{fmtEur(activeOffer.cartellino)}</strong></div>
+                          <div className="p-2.5 rounded-xl bg-slate-50 border"><span className="text-[10px] text-slate-400 block">Stipendio</span><strong className="font-mono-num text-sm">{fmtWage(activeOffer.stipendio)}</strong></div>
+                          <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200"><span className="text-[10px] text-emerald-700 block">Incassi Tu</span><strong className="font-mono-num text-sm text-emerald-700">{fmtEur(comm)}</strong></div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          <button onClick={() => acceptOffer(activeOffer)} className="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Accetta</button>
+                          <button onClick={() => { setCFee(Math.round((activeOffer.cartellino*1.12)/50_000)*50_000); setCWage(Math.round((activeOffer.stipendio*1.12)/500)*500); setCComm(Math.min(maxComm, activeOffer.commPerc+1)); setCounterMode(true); }} className="py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Controfferta</button>
+                          <button onClick={() => { setState(prev=>({...prev, offers:prev.offers.filter(o=>o.id!==activeOffer.id)})); setActiveOfferId(null); }} className="py-2.5 rounded-xl border border-rose-200 text-rose-600 text-xs font-bold">Rifiuta</button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-3 text-xs">
+                        <div><div className="flex justify-between font-bold mb-1"><span>Cartellino</span><span className="font-mono-num">{fmtEur(cFee)}</span></div><input type="range" className="pro-slider w-full" min={activeOffer.cartellino} max={Math.round((activeOffer.cartellinoIniziale*1.7)/50_000)*50_000} step={50000} value={cFee} onChange={e=>setCFee(Number(e.target.value))} /></div>
+                        <div><div className="flex justify-between font-bold mb-1"><span>Stipendio</span><span className="font-mono-num">{fmtWage(cWage)}</span></div><input type="range" className="pro-slider w-full" min={activeOffer.stipendio} max={Math.round((activeOffer.stipendioIniziale*1.65)/500)*500} step={500} value={cWage} onChange={e=>setCWage(Number(e.target.value))} /></div>
+                        <div><div className="flex justify-between font-bold mb-1"><span>Tua Commissione (max {maxComm}%)</span><span className="font-mono-num text-emerald-700">{cComm}%</span></div><input type="range" className="pro-slider w-full" min={5} max={maxComm} step={1} value={cComm} onChange={e=>setCComm(Number(e.target.value))} /></div>
+                        <div className="p-2.5 rounded-xl bg-emerald-50 flex justify-between font-bold text-emerald-800"><span>Nuova commissione stimata:</span><span className="font-mono-num">{fmtEur(calcComm(cFee,cWage,cComm))}</span></div>
+                        <div className="flex gap-2">
+                          <button onClick={() => setCounterMode(false)} className="px-4 py-2.5 rounded-xl bg-slate-100 font-bold">Indietro</button>
+                          <button onClick={() => submitCounter(activeOffer)} className="flex-1 py-2.5 rounded-xl bg-slate-900 text-white font-bold">Invia Controfferta</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 5. MODALE INGAGGIO SCOUTING */}
+          {signModal && (() => {
+            const odds = calcSignOdds(signModal, state.agency, signBonus);
+            const maxB = Math.max(0, Math.min(Math.max(40000, odds.recBonus*2), Math.floor(Math.max(0, state.agency.budget)/500)*500));
+            return (
+              <div className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4" onClick={() => setSignModal(null)}>
+                <div className="w-full max-w-sm rounded-2xl bg-white p-5 space-y-4 shadow-2xl animate-pop" onClick={e=>e.stopPropagation()}>
+                  <h2 className="font-display font-extrabold text-base">Ingaggia {signModal.nome} ({signModal.overall}→{signModal.potenziale})</h2>
+                  <div className="p-3.5 rounded-xl bg-slate-50 flex justify-between items-center">
+                    <span className="text-xs font-bold text-slate-600">Probabilità firma</span>
+                    <span className={`text-xl font-extrabold font-mono-num ${odds.prob>=65?'text-emerald-600':'text-amber-600'}`}>{odds.prob}%</span>
+                  </div>
+                  <div className="space-y-1 text-xs">
+                    <div className="flex justify-between font-bold"><span>Bonus alla Firma</span><span className="font-mono-num text-emerald-700">{fmtEur(signBonus)}</span></div>
+                    <input type="range" className="pro-slider w-full" min={0} max={maxB} step={500} value={Math.min(signBonus, maxB)} onChange={e=>setSignBonus(Number(e.target.value))} />
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => setSignModal(null)} className="flex-1 py-2.5 rounded-xl bg-slate-100 text-xs font-bold">Annulla</button>
+                    <button onClick={confirmSign} className="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">Invia Proposta</button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 6. MODALE GESTIONE ASSISTITO */}
+          {managedClient && (
+            <div className="fixed inset-0 z-50 bg-slate-950/65 flex items-center justify-center p-4" onClick={() => setManageClientId(null)}>
+              <div className="w-full max-w-md rounded-2xl bg-white p-5 space-y-4 shadow-2xl animate-pop" onClick={e=>e.stopPropagation()}>
+                <div className="flex justify-between items-center">
+                  <div><h2 className="font-display font-extrabold text-lg">{managedClient.nome}</h2><p className="text-xs text-slate-500">{getClub(managedClient.clubAttuale).nome} · {fmtWage(managedClient.stipendioSettimanale)}</p></div>
+                  <button onClick={() => setManageClientId(null)} className="text-slate-400 font-bold">✕</button>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <button onClick={() => {
+                    const abs = state.stagione*52 + state.settimana;
+                    if (abs - managedClient.ultimoColloquio < 4) return notify('Attendi','Colloquio disponibile ogni 4 settimane.','warning');
+                    setState(p => ({...p, players:p.players.map(x=>x.id===managedClient.id?{...x, morale:clamp(x.morale+10,0,100), ultimoColloquio:abs}:x)}));
+                    notify('Colloquio fatto!','+10% morale.');
+                  }} className="p-3 rounded-xl border hover:bg-slate-50 font-bold text-left">💬 Colloquio (+10% morale)</button>
+                  <button onClick={() => {
+                    if (managedClient.morale < 30) return notify('Morale troppo basso','Serve almeno 30% di morale per rinnovare.','warning');
+                    setState(p => ({...p, players:p.players.map(x=>x.id===managedClient.id?{...x, scadenza:x.scadenza+52, morale:clamp(x.morale+4,0,100)}:x)}));
+                    notify('Mandato Rinnovato!','+52 settimane di contratto.');
+                  }} className="p-3 rounded-xl border hover:bg-slate-50 font-bold text-left">🔄 Rinnova Mandato (+52s)</button>
+                </div>
+                <div className="flex justify-between pt-2 border-t border-slate-100">
+                  <button onClick={() => { setState(p=>({...p, players:p.players.map(x=>x.id===managedClient.id?{...x,isClient:false,scadenza:0}:x), offers:p.offers.filter(o=>o.playerId!==managedClient.id)})); setManageClientId(null); }} className="text-xs font-bold text-rose-600">Rescindi Mandato</button>
+                  <button onClick={() => setManageClientId(null)} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">Chiudi</button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
 </html>
